@@ -1,0 +1,202 @@
+repeat task.wait() until game:IsLoaded()
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
+local VirtualUser = game:GetService("VirtualUser")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Настройки
+local REJOIN_SECONDS = 41 * 60 -- 41 минута (2460 сек)
+local CLAIM_INTERVAL = 30      -- проверка/сбор каждые 30 сек
+local TIER_TIMES = { 60, 300, 600, 1200, 2400 } -- пороги в секундах: 1м, 5м, 10м, 20м, 40м
+local STATS_FILE = "prismatic_afk_stats.txt"
+
+local remotesFolder = ReplicatedStorage:WaitForChild("Remotes", 15)
+local claimRemote = remotesFolder and remotesFolder:WaitForChild("ClaimPlayTime", 15)
+
+-- Загрузка общего счётчика наград
+local totalClaimedAllTime = 0
+if isfile and readfile and isfile(STATS_FILE) then
+	local ok, data = pcall(readfile, STATS_FILE)
+	if ok and tonumber(data) then
+		totalClaimedAllTime = tonumber(data)
+	end
+end
+
+local function saveTotalStats()
+	if writefile then
+		pcall(writefile, STATS_FILE, tostring(totalClaimedAllTime))
+	end
+end
+
+-- Учёт наград текущей сессии
+local sessionClaimed = {}
+local sessionClaimedCount = 0
+local startTime = os.clock()
+
+local function formatTime(sec)
+	sec = math.max(0, math.floor(sec))
+	local m = math.floor(sec / 60)
+	local s = sec % 60
+	return string.format("%02d:%02d", m, s)
+end
+
+-- 1. Создание Prismatic GUI
+local guiParent = (gethui and gethui()) or CoreGui
+local oldGui = guiParent:FindFirstChild("PrismaticAFKHUD")
+if oldGui then oldGui:Destroy() end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "PrismaticAFKHUD"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = guiParent
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 245, 0, 114)
+frame.Position = UDim2.new(0, 16, 0, 16)
+frame.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+frame.BackgroundTransparency = 0.15
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = frame
+
+-- Призматическая обводка
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(255, 255, 255)
+stroke.Thickness = 2
+stroke.Parent = frame
+
+local prismaticColors = ColorSequence.new({
+	ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 95, 162)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(162, 110, 255)),
+	ColorSequenceKeypoint.new(0.50, Color3.fromRGB(75, 210, 255)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(115, 255, 185)),
+	ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 95, 162)),
+})
+
+local strokeGradient = Instance.new("UIGradient")
+strokeGradient.Color = prismaticColors
+strokeGradient.Parent = stroke
+
+local function createLabel(order, color, isBold)
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -20, 0, 22)
+	lbl.Position = UDim2.new(0, 10, 0, 8 + (order - 1) * 25)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = isBold and Enum.Font.GothamBold or Enum.Font.GothamSemibold
+	lbl.TextSize = isBold and 14 or 13
+	lbl.TextColor3 = color or Color3.fromRGB(235, 238, 245)
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = frame
+	return lbl
+end
+
+-- Заголовок с призматическим переливом
+local titleLabel = createLabel(1, Color3.fromRGB(255, 255, 255), true)
+titleLabel.Text = "✦ Prismatic Script for AFK"
+
+local titleGradient = Instance.new("UIGradient")
+titleGradient.Color = prismaticColors
+titleGradient.Parent = titleLabel
+
+local elapsedLabel = createLabel(2)
+local rejoinLabel = createLabel(3)
+local rewardsLabel = createLabel(4, Color3.fromRGB(140, 245, 185))
+
+-- Анимация перелива градиента
+local animConn
+animConn = RunService.RenderStepped:Connect(function(dt)
+	if not screenGui.Parent then
+		animConn:Disconnect()
+		return
+	end
+	strokeGradient.Rotation = (strokeGradient.Rotation + 45 * dt) % 360
+	titleGradient.Rotation = (titleGradient.Rotation + 45 * dt) % 360
+end)
+
+-- 2. Анти-AFK
+LocalPlayer.Idled:Connect(function()
+	VirtualUser:CaptureController()
+	VirtualUser:ClickButton2(Vector2.new())
+end)
+
+-- 3. Сбор наград
+local function claimPlaytimeRewards()
+	if not claimRemote then return end
+	local elapsed = os.clock() - startTime
+
+	for index, requiredSec in ipairs(TIER_TIMES) do
+		pcall(function()
+			claimRemote:FireServer(index)
+		end)
+
+		if elapsed >= requiredSec and not sessionClaimed[index] then
+			sessionClaimed[index] = true
+			sessionClaimedCount += 1
+			totalClaimedAllTime += 1
+			saveTotalStats()
+		end
+
+		task.wait(0.25)
+	end
+end
+
+-- Обновление таймеров в GUI
+task.spawn(function()
+	while screenGui.Parent do
+		local elapsed = os.clock() - startTime
+		local remaining = REJOIN_SECONDS - elapsed
+
+		elapsedLabel.Text = "Прошло: " .. formatTime(elapsed)
+		rejoinLabel.Text = "Перезаход через: " .. formatTime(remaining)
+		rewardsLabel.Text = string.format("Наград: %d / %d (Всего: %d)", sessionClaimedCount, #TIER_TIMES, totalClaimedAllTime)
+
+		task.wait(1)
+	end
+end)
+
+-- Фоновый цикл сбора наград
+task.spawn(function()
+	while task.wait(CLAIM_INTERVAL) do
+		claimPlaytimeRewards()
+	end
+end)
+
+-- 4. Проброс скрипта после реконнекта (если не в autoexec)
+local queueTeleport = queue_on_teleport or (syn and syn.queue_on_teleport) or (fluxus and fluxus.queue_on_teleport)
+local SCRIPT_URL = ""
+
+local function setupAutoExecute()
+	if queueTeleport and SCRIPT_URL ~= "" then
+		pcall(function()
+			queueTeleport(('loadstring(game:HttpGet("%s"))()'):format(SCRIPT_URL))
+		end)
+	end
+end
+
+-- 5. Таймер перезахода на 41 минуту
+task.spawn(function()
+	task.wait(5)
+	claimPlaytimeRewards()
+
+	task.wait(math.max(0, REJOIN_SECONDS - 5))
+
+	rejoinLabel.Text = "Перезаход: выполняется..."
+	claimPlaytimeRewards()
+	task.wait(2)
+
+	setupAutoExecute()
+
+	pcall(function()
+		TeleportService:Teleport(game.PlaceId, LocalPlayer)
+	end)
+end)
