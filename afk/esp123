@@ -6,23 +6,9 @@ local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 
--- Поиск папки workspace.Forest.Quest.Reindeer
-local function getReindeerFolder()
-	local forest = workspace:FindFirstChild("Forest") or workspace:WaitForChild("Forest", 10)
-	local quest = forest and (forest:FindFirstChild("Quest") or forest:WaitForChild("Quest", 10))
-	local reindeer = quest and (quest:FindFirstChild("Reindeer") or quest:WaitForChild("Reindeer", 10))
-	return reindeer
-end
-
-local reindeerFolder = getReindeerFolder()
-if not reindeerFolder then
-	warn("[Prismatic ESP] Папка workspace.Forest.Quest.Reindeer не найдена!")
-	return
-end
-
 -- Очистка предыдущего запуска
 local guiParent = (gethui and gethui()) or CoreGui
-local oldGui = guiParent:FindFirstChild("PrismaticReindeerESP")
+local oldGui = guiParent:FindFirstChild("PrismaticQuestESP")
 if oldGui then oldGui:Destroy() end
 
 -- Палитра Prismatic
@@ -36,13 +22,13 @@ local prismaticColors = ColorSequence.new({
 
 -- 1. Создание Prismatic GUI
 local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "PrismaticReindeerESP"
+screenGui.Name = "PrismaticQuestESP"
 screenGui.ResetOnSpawn = false
 screenGui.Parent = guiParent
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 255, 0, 122)
-frame.Position = UDim2.new(0, 16, 0, 150) -- смещено ниже, чтобы не перекрывать ESP подарков при одновременном запуске
+frame.Size = UDim2.new(0, 266, 0, 152)
+frame.Position = UDim2.new(0, 16, 0, 16)
 frame.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
 frame.BackgroundTransparency = 0.15
 frame.BorderSizePixel = 0
@@ -65,11 +51,11 @@ strokeGradient.Parent = stroke
 
 local function createLabel(order, color, isBold)
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -20, 0, 20)
-	lbl.Position = UDim2.new(0, 10, 0, 8 + (order - 1) * 23)
+	lbl.Size = UDim2.new(1, -20, 0, 19)
+	lbl.Position = UDim2.new(0, 10, 0, 8 + (order - 1) * 20)
 	lbl.BackgroundTransparency = 1
 	lbl.Font = isBold and Enum.Font.GothamBold or Enum.Font.GothamSemibold
-	lbl.TextSize = isBold and 14 or 13
+	lbl.TextSize = isBold and 14 or 12
 	lbl.TextColor3 = color or Color3.fromRGB(235, 238, 245)
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.Parent = frame
@@ -77,7 +63,7 @@ local function createLabel(order, color, isBold)
 end
 
 local titleLabel = createLabel(1, Color3.fromRGB(255, 255, 255), true)
-titleLabel.Text = "✦ Prismatic Reindeer ESP"
+titleLabel.Text = "✦ Prismatic Quest ESP"
 
 local titleGradient = Instance.new("UIGradient")
 titleGradient.Color = prismaticColors
@@ -86,28 +72,41 @@ titleGradient.Parent = titleLabel
 local countLabel = createLabel(2, Color3.fromRGB(140, 245, 185))
 local nearestLabel = createLabel(3)
 
--- Кнопка Вкл/Выкл ESP
-local toggleBtn = Instance.new("TextButton")
-toggleBtn.Size = UDim2.new(0, 148, 0, 26)
-toggleBtn.Position = UDim2.new(0, 10, 1, -34)
-toggleBtn.BackgroundColor3 = Color3.fromRGB(30, 34, 46)
-toggleBtn.Font = Enum.Font.GothamBold
-toggleBtn.TextSize = 12
-toggleBtn.TextColor3 = Color3.fromRGB(140, 245, 185)
-toggleBtn.Text = "ESP: ВКЛ"
-toggleBtn.Parent = frame
+-- Кнопки управления
+local presentsBtn = Instance.new("TextButton")
+presentsBtn.Size = UDim2.new(0, 118, 0, 25)
+presentsBtn.Position = UDim2.new(0, 10, 1, -62)
+presentsBtn.BackgroundColor3 = Color3.fromRGB(30, 34, 46)
+presentsBtn.Font = Enum.Font.GothamBold
+presentsBtn.TextSize = 11
+presentsBtn.TextColor3 = Color3.fromRGB(140, 245, 185)
+presentsBtn.Text = "Подарки: ВКЛ"
+presentsBtn.Parent = frame
 
-local toggleCorner = Instance.new("UICorner")
-toggleCorner.CornerRadius = UDim.new(0, 6)
-toggleCorner.Parent = toggleBtn
+local presentsCorner = Instance.new("UICorner")
+presentsCorner.CornerRadius = UDim.new(0, 6)
+presentsCorner.Parent = presentsBtn
 
--- Кнопка закрытия
+local reindeerBtn = Instance.new("TextButton")
+reindeerBtn.Size = UDim2.new(0, 118, 0, 25)
+reindeerBtn.Position = UDim2.new(1, -128, 1, -62)
+reindeerBtn.BackgroundColor3 = Color3.fromRGB(30, 34, 46)
+reindeerBtn.Font = Enum.Font.GothamBold
+reindeerBtn.TextSize = 11
+reindeerBtn.TextColor3 = Color3.fromRGB(140, 245, 185)
+reindeerBtn.Text = "Олени: ВКЛ"
+reindeerBtn.Parent = frame
+
+local reindeerCorner = Instance.new("UICorner")
+reindeerCorner.CornerRadius = UDim.new(0, 6)
+reindeerCorner.Parent = reindeerBtn
+
 local closeBtn = Instance.new("TextButton")
-closeBtn.Size = UDim2.new(0, 80, 0, 26)
-closeBtn.Position = UDim2.new(1, -90, 1, -34)
+closeBtn.Size = UDim2.new(1, -20, 0, 24)
+closeBtn.Position = UDim2.new(0, 10, 1, -31)
 closeBtn.BackgroundColor3 = Color3.fromRGB(48, 26, 34)
 closeBtn.Font = Enum.Font.GothamBold
-closeBtn.TextSize = 12
+closeBtn.TextSize = 11
 closeBtn.TextColor3 = Color3.fromRGB(255, 115, 145)
 closeBtn.Text = "Закрыть"
 closeBtn.Parent = frame
@@ -116,18 +115,29 @@ local closeCorner = Instance.new("UICorner")
 closeCorner.CornerRadius = UDim.new(0, 6)
 closeCorner.Parent = closeBtn
 
--- 2. Логика ESP для оленей
-local espEnabled = true
-local activeESP = {}
+-- 2. Состояние ESP и хранилище объектов
+local categoryEnabled = {
+	Presents = true,
+	Reindeer = true,
+}
+
+local activeESP = {} -- [Instance] = { kind, highlight, billboard, textLabel, targetPart }
 local connections = {}
 
-local function getTargetPart(obj)
+local function isCategoryActive(kind)
+	return categoryEnabled[kind] == true
+end
+
+local function getTargetPart(obj, kind)
 	if obj:IsA("BasePart") then
 		return obj
 	elseif obj:IsA("Model") then
-		return obj:FindFirstChild("HumanoidRootPart")
-			or obj.PrimaryPart
-			or obj:FindFirstChildWhichIsA("BasePart", true)
+		if kind == "Reindeer" then
+			return obj:FindFirstChild("HumanoidRootPart")
+				or obj.PrimaryPart
+				or obj:FindFirstChildWhichIsA("BasePart", true)
+		end
+		return obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
 	end
 	return obj:FindFirstChildWhichIsA("BasePart", true)
 end
@@ -141,22 +151,26 @@ local function removeESP(obj)
 	end
 end
 
-local function addESP(obj)
+local function addESP(obj, kind, parentFolder)
 	if activeESP[obj] then return end
-	if not obj.Name:lower():find("reindeer") and not (obj:IsA("Model") or obj:IsA("BasePart")) then
+	if not (obj:IsA("Model") or obj:IsA("BasePart") or obj:IsA("Folder")) then
 		return
 	end
 
-	local targetPart = getTargetPart(obj)
+	local targetPart = getTargetPart(obj, kind)
 	if not targetPart then
 		task.spawn(function()
-			local part = obj:WaitForChild("HumanoidRootPart", 5) or obj:FindFirstChildWhichIsA("BasePart", true)
-			if part and obj.Parent == reindeerFolder then
-				addESP(obj)
+			local waitChild = (kind == "Reindeer") and "HumanoidRootPart" or "Handle"
+			local part = obj:WaitForChild(waitChild, 5) or obj:FindFirstChildWhichIsA("BasePart", true)
+			if part and obj.Parent == parentFolder then
+				addESP(obj, kind, parentFolder)
 			end
 		end)
 		return
 	end
+
+	local enabledNow = isCategoryActive(kind)
+	local prefix = (kind == "Presents") and "🎁 " or "🦌 "
 
 	local highlight = Instance.new("Highlight")
 	highlight.Name = "PrismaticHighlight"
@@ -166,16 +180,16 @@ local function addESP(obj)
 	highlight.FillTransparency = 0.55
 	highlight.OutlineTransparency = 0
 	highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-	highlight.Enabled = espEnabled
+	highlight.Enabled = enabledNow
 	highlight.Parent = screenGui
 
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "PrismaticTag"
 	billboard.Adornee = targetPart
-	billboard.Size = UDim2.new(0, 170, 0, 34)
-	billboard.StudsOffset = Vector3.new(0, 3, 0)
+	billboard.Size = UDim2.new(0, 175, 0, 34)
+	billboard.StudsOffset = Vector3.new(0, (kind == "Reindeer") and 3 or 2.5, 0)
 	billboard.AlwaysOnTop = true
-	billboard.Enabled = espEnabled
+	billboard.Enabled = enabledNow
 	billboard.Parent = screenGui
 
 	local tagLabel = Instance.new("TextLabel")
@@ -186,7 +200,7 @@ local function addESP(obj)
 	tagLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 	tagLabel.TextStrokeTransparency = 0.25
 	tagLabel.TextStrokeColor3 = Color3.fromRGB(12, 14, 20)
-	tagLabel.Text = "✦ " .. obj.Name
+	tagLabel.Text = prefix .. obj.Name
 	tagLabel.Parent = billboard
 
 	local tagGradient = Instance.new("UIGradient")
@@ -194,6 +208,7 @@ local function addESP(obj)
 	tagGradient.Parent = tagLabel
 
 	activeESP[obj] = {
+		kind = kind,
 		highlight = highlight,
 		billboard = billboard,
 		textLabel = tagLabel,
@@ -201,28 +216,57 @@ local function addESP(obj)
 	}
 end
 
-for _, child in ipairs(reindeerFolder:GetChildren()) do
-	addESP(child)
+local function watchFolder(folderName, kind)
+	task.spawn(function()
+		local forest = workspace:FindFirstChild("Forest") or workspace:WaitForChild("Forest", 20)
+		local quest = forest and (forest:FindFirstChild("Quest") or forest:WaitForChild("Quest", 20))
+		local folder = quest and (quest:FindFirstChild(folderName) or quest:WaitForChild(folderName, 20))
+
+		if not folder or not screenGui.Parent then
+			warn("[Prismatic Quest ESP] Не найдена папка: workspace.Forest.Quest." .. folderName)
+			return
+		end
+
+		for _, child in ipairs(folder:GetChildren()) do
+			addESP(child, kind, folder)
+		end
+
+		table.insert(connections, folder.ChildAdded:Connect(function(child)
+			task.wait(0.1)
+			addESP(child, kind, folder)
+		end))
+
+		table.insert(connections, folder.ChildRemoved:Connect(function(child)
+			removeESP(child)
+		end))
+	end)
 end
 
-table.insert(connections, reindeerFolder.ChildAdded:Connect(function(child)
-	task.wait(0.1)
-	addESP(child)
-end))
+watchFolder("Presents", "Presents")
+watchFolder("Reindeer", "Reindeer")
 
-table.insert(connections, reindeerFolder.ChildRemoved:Connect(function(child)
-	removeESP(child)
-end))
+local function refreshCategoryButtons()
+	presentsBtn.Text = categoryEnabled.Presents and "Подарки: ВКЛ" or "Подарки: ВЫКЛ"
+	presentsBtn.TextColor3 = categoryEnabled.Presents and Color3.fromRGB(140, 245, 185) or Color3.fromRGB(255, 150, 150)
 
-toggleBtn.MouseButton1Click:Connect(function()
-	espEnabled = not espEnabled
-	toggleBtn.Text = espEnabled and "ESP: ВКЛ" or "ESP: ВЫКЛ"
-	toggleBtn.TextColor3 = espEnabled and Color3.fromRGB(140, 245, 185) or Color3.fromRGB(255, 150, 150)
+	reindeerBtn.Text = categoryEnabled.Reindeer and "Олени: ВКЛ" or "Олени: ВЫКЛ"
+	reindeerBtn.TextColor3 = categoryEnabled.Reindeer and Color3.fromRGB(140, 245, 185) or Color3.fromRGB(255, 150, 150)
 
 	for _, data in pairs(activeESP) do
-		data.highlight.Enabled = espEnabled
-		data.billboard.Enabled = espEnabled
+		local active = isCategoryActive(data.kind)
+		data.highlight.Enabled = active
+		data.billboard.Enabled = active
 	end
+end
+
+presentsBtn.MouseButton1Click:Connect(function()
+	categoryEnabled.Presents = not categoryEnabled.Presents
+	refreshCategoryButtons()
+end)
+
+reindeerBtn.MouseButton1Click:Connect(function()
+	categoryEnabled.Reindeer = not categoryEnabled.Reindeer
+	refreshCategoryButtons()
 end)
 
 local function cleanup()
@@ -239,7 +283,7 @@ end
 
 closeBtn.MouseButton1Click:Connect(cleanup)
 
--- 3. Анимация градиента, перелив подсветки и расчёт дистанции
+-- 3. Анимация градиента, перелив подсветки и обновление счётчиков
 local hue = 0
 table.insert(connections, RunService.RenderStepped:Connect(function(dt)
 	if not screenGui.Parent then
@@ -257,36 +301,46 @@ table.insert(connections, RunService.RenderStepped:Connect(function(dt)
 	local char = LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 
-	local totalCount = 0
-	local nearestName = "—"
+	local presentsCount = 0
+	local reindeerCount = 0
+	local nearestLabelText = "Ближайшая: —"
 	local nearestDist = math.huge
 
 	for obj, data in pairs(activeESP) do
 		if not obj.Parent or not data.targetPart or not data.targetPart.Parent then
 			removeESP(obj)
 		else
-			totalCount += 1
-			data.highlight.OutlineColor = dynColor
-			data.highlight.FillColor = dynColor
-
-			if root then
-				local dist = math.floor((root.Position - data.targetPart.Position).Magnitude)
-				data.textLabel.Text = string.format("✦ %s [%dm]", obj.Name, dist)
-
-				if dist < nearestDist then
-					nearestDist = dist
-					nearestName = obj.Name
-				end
+			if data.kind == "Presents" then
+				presentsCount += 1
 			else
-				data.textLabel.Text = "✦ " .. obj.Name
+				reindeerCount += 1
+			end
+
+			local active = isCategoryActive(data.kind)
+			data.highlight.Enabled = active
+			data.billboard.Enabled = active
+
+			if active then
+				data.highlight.OutlineColor = dynColor
+				data.highlight.FillColor = dynColor
+
+				local prefix = (data.kind == "Presents") and "🎁 " or "🦌 "
+				if root then
+					local dist = math.floor((root.Position - data.targetPart.Position).Magnitude)
+					data.textLabel.Text = string.format("%s%s [%dm]", prefix, obj.Name, dist)
+
+					if dist < nearestDist then
+						nearestDist = dist
+						local kindTag = (data.kind == "Presents") and "Подарок" or "Олень"
+						nearestLabelText = string.format("Ближайшая: [%s] %s (%dm)", kindTag, obj.Name, dist)
+					end
+				else
+					data.textLabel.Text = prefix .. obj.Name
+				end
 			end
 		end
 	end
 
-	countLabel.Text = "Оленей на карте: " .. tostring(totalCount)
-	if nearestDist < math.huge then
-		nearestLabel.Text = string.format("Ближайший: %s (%dm)", nearestName, nearestDist)
-	else
-		nearestLabel.Text = "Ближайший: —"
-	end
+	countLabel.Text = string.format("Подарков: %d | Оленей: %d", presentsCount, reindeerCount)
+	nearestLabel.Text = nearestLabelText
 end))
