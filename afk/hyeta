@@ -1,0 +1,284 @@
+local Players = game:GetService("Players")
+local CoreGui = game:GetService("CoreGui")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+
+local player = Players.LocalPlayer
+
+local CHECKPOINTS = {
+  Vector3.new(1108.39124, 1026.66125, 153.657898),
+  Vector3.new(1248.06091, 1034.17554, 78.6687469),
+  Vector3.new(1516.15137, 1029.65234, 177.309998),
+  Vector3.new(1548.40625, 1030.43359, 415.262695),
+  Vector3.new(1667.91919, 1037.22351, 158.037674),
+  Vector3.new(1509.99805, 1026.70435, -63.4106293),
+  Vector3.new(1346.2207, 1042.10254, -288.512756),
+  Vector3.new(1625.12451, 1042.29944, -424.448975),
+  Vector3.new(1572.42786, 1025.24622, -808.641602),
+  Vector3.new(1098.43542, 1038.25, -563.360046),
+  Vector3.new(1080.75159, 1027.76929, -756.373596),
+  Vector3.new(952.649902, 1042.10571, -380.12381),
+  Vector3.new(592.995911, 1037.44556, -613.941711),
+  Vector3.new(420.774841, 1037.26184, -583.756714),
+  Vector3.new(390.898773, 1032.61145, -762.321289),
+  Vector3.new(664.795959, 1027.01843, -114.455521),
+  Vector3.new(803.917969, 1031.97266, 114.128929),
+  Vector3.new(245.526627, 1031.68701, 302.852722),
+  Vector3.new(419.410889, 1030.67285, 304.046082),
+  Vector3.new(803.908569, 1031.97217, 114.11792),
+  Vector3.new(859.654663, 1026.25659, 343.692383),
+}
+
+-- Сдвиг рядом с сундуком (в пределах зоны нажатия E) и разворот лицом к точке
+local SPAWN_OFFSET = Vector3.new(0, 2.5, 4.5)
+local HOLD_E_DURATION = 1.8
+local POST_TP_DELAY = 0.4
+local DELAY_BETWEEN_POINTS = 6.5 -- Кулдаун 4 секунды между точками
+local USE_PROMPT_FALLBACK = true
+
+local isRunning = false
+local isLoopMode = false
+local isKeyEDown = false
+local activePrompt: ProximityPrompt? = nil
+
+local guiParent = CoreGui
+local ok = pcall(function()
+  local existing = guiParent:FindFirstChild("BoxFarmMiniUI")
+  if existing then
+    existing:Destroy()
+  end
+end)
+if not ok then
+  guiParent = player:WaitForChild("PlayerGui")
+  local existing = guiParent:FindFirstChild("BoxFarmMiniUI")
+  if existing then
+    existing:Destroy()
+  end
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "BoxFarmMiniUI"
+screenGui.ResetOnSpawn = false
+screenGui.Parent = guiParent
+
+local mainFrame = Instance.new("Frame")
+mainFrame.Name = "MainFrame"
+mainFrame.Size = UDim2.new(0, 210, 0, 175)
+mainFrame.Position = UDim2.new(0.05, 0, 0.35, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 8)
+corner.Parent = mainFrame
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(55, 55, 65)
+stroke.Thickness = 1
+stroke.Parent = mainFrame
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -30, 0, 28)
+titleLabel.Position = UDim2.new(0, 10, 0, 2)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "Box Farm"
+titleLabel.TextColor3 = Color3.fromRGB(240, 240, 245)
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 14
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = mainFrame
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.new(0, 24, 0, 24)
+closeBtn.Position = UDim2.new(1, -26, 0, 4)
+closeBtn.BackgroundTransparency = 1
+closeBtn.Text = "×"
+closeBtn.TextColor3 = Color3.fromRGB(180, 180, 190)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 16
+closeBtn.Parent = mainFrame
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -20, 0, 20)
+statusLabel.Position = UDim2.new(0, 10, 0, 28)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "Статус: ожидание"
+statusLabel.TextColor3 = Color3.fromRGB(150, 155, 165)
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextSize = 12
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.Parent = mainFrame
+
+local function createButton(text: string, yPos: number, bgColor: Color3)
+  local btn = Instance.new("TextButton")
+  btn.Size = UDim2.new(1, -20, 0, 32)
+  btn.Position = UDim2.new(0, 10, 0, yPos)
+  btn.BackgroundColor3 = bgColor
+  btn.BorderSizePixel = 0
+  btn.Text = text
+  btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+  btn.Font = Enum.Font.GothamSemibold
+  btn.TextSize = 13
+  btn.Parent = mainFrame
+
+  local btnCorner = Instance.new("UICorner")
+  btnCorner.CornerRadius = UDim.new(0, 6)
+  btnCorner.Parent = btn
+
+  return btn
+end
+
+local autoFarmBtn = createButton("Автофарм (бесконечно)", 54, Color3.fromRGB(38, 130, 75))
+local oneCycleBtn = createButton("1 цикл", 92, Color3.fromRGB(45, 105, 185))
+local stopBtn = createButton("Стоп автофарма", 130, Color3.fromRGB(175, 48, 48))
+
+local function releaseInputs()
+  if isKeyEDown then
+    VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+    isKeyEDown = false
+  end
+  if activePrompt then
+    pcall(function()
+      activePrompt:InputHoldEnd()
+    end)
+    activePrompt = nil
+  end
+end
+
+local function stopFarm()
+  isLoopMode = false
+  isRunning = false
+  releaseInputs()
+  statusLabel.Text = "Статус: остановлено"
+end
+
+local function waitInterruptible(seconds: number): boolean
+  local elapsed = 0
+  while elapsed < seconds do
+    if not isRunning then
+      return false
+    end
+    elapsed += task.wait(0.05)
+  end
+  return isRunning
+end
+
+local function getRootPart()
+  local char = player.Character or player.CharacterAdded:Wait()
+  return char and char:WaitForChild("HumanoidRootPart", 5)
+end
+
+local function teleportNearBox(boxPos: Vector3)
+  local root = getRootPart()
+  if not root then
+    return false
+  end
+  local standPos = boxPos + SPAWN_OFFSET
+  root.CFrame = CFrame.lookAt(standPos, boxPos + Vector3.new(0, 2.5, 0))
+  return true
+end
+
+local function findNearestPrompt(pos: Vector3, maxDist: number): ProximityPrompt?
+  local bestPrompt: ProximityPrompt? = nil
+  local bestDist = maxDist
+
+  for _, obj in ipairs(workspace:GetDescendants()) do
+    if obj:IsA("ProximityPrompt") and obj.Enabled then
+      local parent = obj.Parent
+      local partPos: Vector3? = nil
+      if parent and parent:IsA("BasePart") then
+        partPos = parent.Position
+      elseif parent and parent:IsA("Attachment") then
+        partPos = parent.WorldPosition
+      end
+
+      if partPos then
+        local dist = (partPos - pos).Magnitude
+        if dist <= bestDist then
+          bestDist = dist
+          bestPrompt = obj
+        end
+      end
+    end
+  end
+
+  return bestPrompt
+end
+
+local function holdInteract(pos: Vector3, duration: number)
+  VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+  isKeyEDown = true
+
+  local prompt = USE_PROMPT_FALLBACK and findNearestPrompt(pos, 15) or nil
+  if prompt then
+    activePrompt = prompt
+    pcall(function()
+      prompt:InputHoldBegin()
+    end)
+  end
+
+  waitInterruptible(duration)
+  releaseInputs()
+end
+
+local function runPoints(loopForever: boolean)
+  if isRunning then
+    return
+  end
+
+  isRunning = true
+  isLoopMode = loopForever
+
+  task.spawn(function()
+    repeat
+      for i, coords in ipairs(CHECKPOINTS) do
+        if not isRunning then
+          break
+        end
+
+        statusLabel.Text = string.format("Точка: %d / %d", i, #CHECKPOINTS)
+        if teleportNearBox(coords) then
+          if not waitInterruptible(POST_TP_DELAY) then
+            break
+          end
+          holdInteract(coords, HOLD_E_DURATION)
+        end
+
+        if not isRunning then
+          break
+        end
+
+        statusLabel.Text = string.format("Кулдаун 4с (%d/%d)", i, #CHECKPOINTS)
+        if not waitInterruptible(DELAY_BETWEEN_POINTS) then
+          break
+        end
+      end
+    until not isLoopMode or not isRunning
+
+    releaseInputs()
+    isRunning = false
+    isLoopMode = false
+    if statusLabel.Text ~= "Статус: остановлено" then
+      statusLabel.Text = "Статус: завершено"
+    end
+  end)
+end
+
+autoFarmBtn.MouseButton1Click:Connect(function()
+  runPoints(true)
+end)
+
+oneCycleBtn.MouseButton1Click:Connect(function()
+  runPoints(false)
+end)
+
+stopBtn.MouseButton1Click:Connect(function()
+  stopFarm()
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+  stopFarm()
+  screenGui:Destroy()
+end)
