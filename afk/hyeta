@@ -32,7 +32,7 @@ local CHECKPOINTS = {
 local SPAWN_OFFSET = Vector3.new(0, 2.5, 4.5)
 local HOLD_E_DURATION = 1.8
 local POST_TP_DELAY = 0.4
-local DELAY_BETWEEN_POINTS = 6.5 -- Кулдаун 4 секунды между точками
+local DELAY_BETWEEN_POINTS = 7.0 -- Кулдаун 4 секунды между точками
 local USE_PROMPT_FALLBACK = true
 
 local isRunning = false
