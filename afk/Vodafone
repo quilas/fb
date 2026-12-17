@@ -1,0 +1,379 @@
+repeat task.wait() until game:IsLoaded()
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Новая точка сдачи
+local TURN_IN_CF = CFrame.new(-175, 3, 828)
+
+local TARGET_COUNT = 10
+local TP_BEFORE_BOX = 5        -- задержка перед телепортом к каждому ящику (сек)
+local TP_BEFORE_TURN_IN = 5    -- задержка перед телепортом на сдачу (сек)
+local COLLECT_DELAY = 0.25
+local TURN_IN_WAIT = 1.5
+
+local collectablesFolder = workspace:FindFirstChild("Vodafone_LocalCollectables")
+	or workspace:WaitForChild("Vodafone_LocalCollectables", 15)
+
+-- Очистка предыдущего HUD
+local guiParent = (gethui and gethui()) or CoreGui
+local oldGui = guiParent:FindFirstChild("PrismaticVodafoneFarm")
+if oldGui then oldGui:Destroy() end
+
+local prismaticColors = ColorSequence.new({
+	ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 95, 162)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(162, 110, 255)),
+	ColorSequenceKeypoint.new(0.50, Color3.fromRGB(75, 210, 255)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(115, 255, 185)),
+	ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 95, 162)),
+})
+
+-- 1. Prismatic GUI
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "PrismaticVodafoneFarm"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.DisplayOrder = 999999
+screenGui.Parent = guiParent
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 286, 0, 152)
+frame.Position = UDim2.new(0, 16, 0, 16)
+frame.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+frame.BackgroundTransparency = 0.12
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.ZIndex = 1
+frame.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = frame
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(255, 255, 255)
+stroke.Thickness = 2
+stroke.Parent = frame
+
+local strokeGradient = Instance.new("UIGradient")
+strokeGradient.Color = prismaticColors
+strokeGradient.Parent = stroke
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -72, 0, 22)
+titleLabel.Position = UDim2.new(0, 10, 0, 8)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 14
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.ZIndex = 2
+titleLabel.Text = "Prismatic Vodafone Farm"
+titleLabel.Parent = frame
+
+local titleGradient = Instance.new("UIGradient")
+titleGradient.Color = prismaticColors
+titleGradient.Parent = titleLabel
+
+local function makeBtn(pos, size, bgColor, textColor, text)
+	local btn = Instance.new("TextButton")
+	btn.Size = size
+	btn.Position = pos
+	btn.BackgroundColor3 = bgColor
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.TextColor3 = textColor
+	btn.Text = text
+	btn.AutoButtonColor = true
+	btn.Active = true
+	btn.ZIndex = 10
+	btn.Parent = frame
+
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 6)
+	c.Parent = btn
+
+	return btn
+end
+
+local toggleBtn = makeBtn(
+	UDim2.new(0, 10, 0, 36),
+	UDim2.new(0, 192, 0, 26),
+	Color3.fromRGB(32, 42, 62),
+	Color3.fromRGB(140, 245, 185),
+	"Фарм: ВКЛ"
+)
+
+local closeBtn = makeBtn(
+	UDim2.new(1, -66, 0, 9),
+	UDim2.new(0, 56, 0, 20),
+	Color3.fromRGB(48, 26, 34),
+	Color3.fromRGB(255, 115, 145),
+	"X"
+)
+
+local tpTurnInBtn = makeBtn(
+	UDim2.new(1, -72, 0, 36),
+	UDim2.new(0, 62, 0, 26),
+	Color3.fromRGB(46, 32, 62),
+	Color3.fromRGB(215, 180, 255),
+	"Сдача"
+)
+
+local countLabel = Instance.new("TextLabel")
+countLabel.Size = UDim2.new(1, -20, 0, 20)
+countLabel.Position = UDim2.new(0, 10, 0, 70)
+countLabel.BackgroundTransparency = 1
+countLabel.Font = Enum.Font.GothamSemibold
+countLabel.TextSize = 12
+countLabel.TextColor3 = Color3.fromRGB(140, 245, 185)
+countLabel.TextXAlignment = Enum.TextXAlignment.Left
+countLabel.ZIndex = 2
+countLabel.Text = "Ящиков: 0/10 | Кругов: 0"
+countLabel.Parent = frame
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -20, 0, 22)
+statusLabel.Position = UDim2.new(0, 10, 0, 94)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Font = Enum.Font.GothamSemibold
+statusLabel.TextSize = 12
+statusLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.TextTruncate = Enum.TextTruncate.AtEnd
+statusLabel.ZIndex = 2
+statusLabel.Text = "Статус: запуск..."
+statusLabel.Parent = frame
+
+-- Состояние фарма
+local farmEnabled = true
+local fallbackCount = 0
+local roundsCompleted = 0
+local running = true
+
+local animConn = RunService.RenderStepped:Connect(function(dt)
+	if not screenGui.Parent then
+		animConn:Disconnect()
+		return
+	end
+	strokeGradient.Rotation = (strokeGradient.Rotation + 45 * dt) % 360
+	titleGradient.Rotation = (titleGradient.Rotation + 45 * dt) % 360
+end)
+
+local function getRoot()
+	local char = LocalPlayer.Character
+	if not char then return nil end
+	return char:FindFirstChild("HumanoidRootPart")
+end
+
+-- Чтение счётчика напрямую из PlayerGui.Vodafone_Tracker
+local function readUiCounter()
+	local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
+	if not playerGui then return nil end
+
+	local tracker = playerGui:FindFirstChild("Vodafone_Tracker")
+	if not tracker then return nil end
+
+	for _, desc in ipairs(tracker:GetDescendants()) do
+		if desc:IsA("TextLabel") or desc:IsA("TextButton") then
+			local txt = tostring(desc.Text or "")
+			local cur, maxVal = txt:match("(%d+)%s*/%s*(%d+)")
+			if cur and maxVal then
+				local maxNum = tonumber(maxVal)
+				if maxNum == TARGET_COUNT then
+					return tonumber(cur)
+				end
+			end
+		end
+	end
+
+	return nil
+end
+
+local function getCurrentCount()
+	local uiVal = readUiCounter()
+	if uiVal ~= nil then
+		fallbackCount = uiVal
+		return uiVal
+	end
+	return fallbackCount
+end
+
+local function isReadyToTurnIn()
+	local uiVal = readUiCounter()
+	if uiVal ~= nil then
+		return uiVal >= TARGET_COUNT
+	end
+	return fallbackCount >= TARGET_COUNT
+end
+
+-- Ожидание перед телепортом с проверкой на 10/10 на каждом шаге
+local function waitBeforeTeleport(seconds, reasonText, stopOnFull)
+	if seconds <= 0 then return true end
+	local endAt = os.clock() + seconds
+	while running and farmEnabled and screenGui.Parent do
+		if stopOnFull and isReadyToTurnIn() then
+			return false
+		end
+		local left = endAt - os.clock()
+		if left <= 0 then
+			return true
+		end
+		statusLabel.Text = string.format("Статус: %s через %.1fs", reasonText, left)
+		task.wait(0.05)
+	end
+	return false
+end
+
+local function getPartFromBox(obj)
+	if obj:IsA("BasePart") then
+		return obj
+	elseif obj:IsA("Model") then
+		return obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+	end
+	return obj:FindFirstChildWhichIsA("BasePart", true)
+end
+
+local function touchBox(boxObj)
+	local root = getRoot()
+	local part = getPartFromBox(boxObj)
+	if not root or not part or not part.Parent then return false end
+
+	pcall(function()
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = part.CFrame + Vector3.new(0, 2, 0)
+	end)
+
+	if firetouchinterest then
+		pcall(function()
+			firetouchinterest(root, part, 0)
+			task.wait(0.05)
+			firetouchinterest(root, part, 1)
+		end)
+	end
+
+	return true
+end
+
+local function teleportToTurnIn()
+	local char = LocalPlayer.Character
+	local root = getRoot()
+	if not root then return end
+	pcall(function()
+		root.AssemblyLinearVelocity = Vector3.zero
+		if char then
+			char:PivotTo(TURN_IN_CF)
+		else
+			root.CFrame = TURN_IN_CF
+		end
+	end)
+end
+
+local function bindAction(button, callback)
+	local lastFire = 0
+	local function handler()
+		local t = os.clock()
+		if t - lastFire < 0.15 then return end
+		lastFire = t
+		callback()
+	end
+	button.MouseButton1Click:Connect(handler)
+	button.Activated:Connect(handler)
+end
+
+bindAction(toggleBtn, function()
+	farmEnabled = not farmEnabled
+	toggleBtn.Text = farmEnabled and "Фарм: ВКЛ" or "Фарм: ВЫКЛ"
+	toggleBtn.TextColor3 = farmEnabled and Color3.fromRGB(140, 245, 185) or Color3.fromRGB(255, 150, 150)
+	statusLabel.Text = farmEnabled and "Статус: возобновлено" or "Статус: на паузе"
+end)
+
+bindAction(tpTurnInBtn, function()
+	statusLabel.Text = "Статус: телепорт на сдачу"
+	teleportToTurnIn()
+end)
+
+bindAction(closeBtn, function()
+	running = false
+	farmEnabled = false
+	if animConn then animConn:Disconnect() end
+	screenGui:Destroy()
+end)
+
+-- Основной цикл сбора и сдачи
+task.spawn(function()
+	while running and screenGui.Parent do
+		if not farmEnabled then
+			task.wait(0.2)
+			continue
+		end
+
+		if not collectablesFolder or not collectablesFolder.Parent then
+			collectablesFolder = workspace:FindFirstChild("Vodafone_LocalCollectables")
+			statusLabel.Text = "Статус: жду папку ящиков..."
+			task.wait(0.5)
+			continue
+		end
+
+		local currentCount = getCurrentCount()
+		countLabel.Text = string.format("Ящиков: %d/%d | Кругов: %d", currentCount, TARGET_COUNT, roundsCompleted)
+
+		if isReadyToTurnIn() then
+			statusLabel.TextColor3 = Color3.fromRGB(215, 180, 255)
+			if not waitBeforeTeleport(TP_BEFORE_TURN_IN, "ТП на сдачу", false) then
+				continue
+			end
+
+			statusLabel.Text = "Статус: 10/10 -> сдаю..."
+			teleportToTurnIn()
+			task.wait(TURN_IN_WAIT)
+
+			-- Ждём сброса счётчика после сдачи
+			local waitStart = os.clock()
+			while running and farmEnabled and isReadyToTurnIn() and (os.clock() - waitStart) < 5 do
+				teleportToTurnIn()
+				task.wait(0.25)
+			end
+
+			fallbackCount = 0
+			roundsCompleted += 1
+			countLabel.Text = string.format("Ящиков: %d/%d | Кругов: %d", getCurrentCount(), TARGET_COUNT, roundsCompleted)
+			continue
+		end
+
+		local boxes = collectablesFolder:GetChildren()
+		if #boxes == 0 then
+			statusLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
+			statusLabel.Text = "Статус: жду спавн ящиков..."
+			task.wait(0.4)
+			continue
+		end
+
+		for _, box in ipairs(boxes) do
+			if not running or not farmEnabled then break end
+			if isReadyToTurnIn() then break end
+			if box.Parent == collectablesFolder then
+				statusLabel.TextColor3 = Color3.fromRGB(140, 245, 185)
+				if not waitBeforeTeleport(TP_BEFORE_BOX, "ТП к " .. box.Name, true) then
+					break
+				end
+				if box.Parent ~= collectablesFolder or isReadyToTurnIn() then
+					break
+				end
+
+				statusLabel.Text = "Статус: беру " .. box.Name
+				if touchBox(box) then
+					fallbackCount = math.min(TARGET_COUNT, fallbackCount + 1)
+				end
+				countLabel.Text = string.format("Ящиков: %d/%d | Кругов: %d", getCurrentCount(), TARGET_COUNT, roundsCompleted)
+				task.wait(COLLECT_DELAY)
+			end
+		end
+
+		task.wait(0.1)
+	end
+end)
