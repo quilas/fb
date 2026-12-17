@@ -9,7 +9,7 @@ local LocalPlayer = Players.LocalPlayer
 
 local SPAM_AFTER_TRIGGER = 3
 local SPAM_INTERVAL = 0.25
-local TIME_OFFSET_SEC = -2 * 3600 -- убирает сдвиг +2ч
+local TIME_OFFSET_SEC = -2 * 3600 -- -7200 сек (-2 часа)
 
 local remotesFolder = ReplicatedStorage:FindFirstChild("UGCCodesRemotes") or ReplicatedStorage:WaitForChild("UGCCodesRemotes", 10)
 local claimFunc = remotesFolder and (remotesFolder:FindFirstChild("Claim") or remotesFolder:WaitForChild("Claim", 10))
@@ -183,6 +183,7 @@ statusLabel.Parent = frame
 -- Состояние снайпера
 local activeCode = ""
 local targetUnix = 0
+local displayUnix = 0
 local armed = false
 local triggered = false
 local runGeneration = 0
@@ -195,17 +196,18 @@ local function formatHMS(sec)
 	return string.format("%02d:%02d:%02d", h, m, s)
 end
 
--- Парсинг обычного времени, даты+времени или Unix timestamp
+-- Возвращает (fireTimestamp, inputDisplayTimestamp)
 local function parseTargetTime(raw)
 	local str = tostring(raw or ""):match("^%s*(.-)%s*$")
 	if not str or str == "" then
-		return nil
+		return nil, nil
 	end
 
 	-- 1. Чистый Unix timestamp
 	local num = tonumber(str)
 	if num then
-		return math.floor(num)
+		local ts = math.floor(num)
+		return ts, ts
 	end
 
 	local nowSec = os.time()
@@ -214,47 +216,51 @@ local function parseTargetTime(raw)
 	-- 2. Формат DD.MM.YYYY HH:MM(:SS)
 	local d, mo, y, h, mi, s = str:match("^(%d%d?)%.(%d%d?)%.(%d%d%d%d)%s+(%d%d?):(%d%d?):?(%d*)$")
 	if d and y then
-		return os.time({
+		local baseTs = os.time({
 			year = tonumber(y),
 			month = tonumber(mo),
 			day = tonumber(d),
 			hour = tonumber(h),
 			min = tonumber(mi),
 			sec = tonumber(s ~= "" and s or 0),
-		}) + TIME_OFFSET_SEC
+		})
+		return baseTs + TIME_OFFSET_SEC, baseTs
 	end
 
 	-- 3. Формат DD.MM HH:MM(:SS)
 	d, mo, h, mi, s = str:match("^(%d%d?)%.(%d%d?)%s+(%d%d?):(%d%d?):?(%d*)$")
 	if d then
-		return os.time({
+		local baseTs = os.time({
 			year = nowDate.year,
 			month = tonumber(mo),
 			day = tonumber(d),
 			hour = tonumber(h),
 			min = tonumber(mi),
 			sec = tonumber(s ~= "" and s or 0),
-		}) + TIME_OFFSET_SEC
+		})
+		return baseTs + TIME_OFFSET_SEC, baseTs
 	end
 
 	-- 4. Формат HH:MM:SS или HH:MM
 	h, mi, s = str:match("^(%d%d?):(%d%d?):?(%d*)$")
 	if h then
-		local candidate = os.time({
+		local baseTs = os.time({
 			year = nowDate.year,
 			month = nowDate.month,
 			day = nowDate.day,
 			hour = tonumber(h),
 			min = tonumber(mi),
 			sec = tonumber(s ~= "" and s or 0),
-		}) + TIME_OFFSET_SEC
+		})
+		local candidate = baseTs + TIME_OFFSET_SEC
 		if candidate <= nowSec then
 			candidate += 86400
+			baseTs += 86400
 		end
-		return candidate
+		return candidate, baseTs
 	end
 
-	return nil
+	return nil, nil
 end
 
 local function invokeCode(codeToSend)
@@ -290,7 +296,7 @@ local function armTimer()
 	pcall(function() timeBox:ReleaseFocus() end)
 
 	local cleanedCode = tostring(codeBox.Text or ""):match("^%s*(.-)%s*$")
-	local parsedUnix = parseTargetTime(timeBox.Text)
+	local parsedFireUnix, parsedDisplayUnix = parseTargetTime(timeBox.Text)
 
 	if not cleanedCode or cleanedCode == "" then
 		statusLabel.TextColor3 = Color3.fromRGB(255, 120, 140)
@@ -298,19 +304,20 @@ local function armTimer()
 		return
 	end
 
-	if not parsedUnix then
+	if not parsedFireUnix then
 		statusLabel.TextColor3 = Color3.fromRGB(255, 120, 140)
 		statusLabel.Text = "Статус: неверное время"
 		return
 	end
 
 	activeCode = cleanedCode
-	targetUnix = parsedUnix
+	targetUnix = parsedFireUnix
+	displayUnix = parsedDisplayUnix
 	armed = true
 	triggered = false
 	runGeneration += 1
 
-	local formattedTarget = os.date("%d.%m %H:%M:%S", targetUnix - TIME_OFFSET_SEC)
+	local formattedTarget = os.date("%d.%m %H:%M:%S", displayUnix)
 	statusLabel.TextColor3 = Color3.fromRGB(130, 215, 255)
 	statusLabel.Text = string.format("Взведено: %s -> %s", activeCode, formattedTarget)
 end
