@@ -8,6 +8,7 @@ local CoreGui = game:GetService("CoreGui")
 local LocalPlayer = Players.LocalPlayer
 
 local SPAM_AFTER_TRIGGER = 3
+local TIME_OFFSET_SEC = -2 * 3600
 local SPAM_INTERVAL = 0.25
 
 local remotesFolder = ReplicatedStorage:FindFirstChild("UGCCodesRemotes") or ReplicatedStorage:WaitForChild("UGCCodesRemotes", 10)
