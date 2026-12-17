@@ -1,0 +1,403 @@
+repeat task.wait() until game:IsLoaded()
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
+
+local LocalPlayer = Players.LocalPlayer
+
+local SPAM_AFTER_TRIGGER = 3
+local SPAM_INTERVAL = 0.25
+
+local remotesFolder = ReplicatedStorage:FindFirstChild("UGCCodesRemotes") or ReplicatedStorage:WaitForChild("UGCCodesRemotes", 10)
+local claimFunc = remotesFolder and (remotesFolder:FindFirstChild("Claim") or remotesFolder:WaitForChild("Claim", 10))
+
+-- Очистка предыдущего HUD
+local guiParent = (gethui and gethui()) or CoreGui
+local oldGui = guiParent:FindFirstChild("PrismaticUGCSniper")
+if oldGui then oldGui:Destroy() end
+
+local prismaticColors = ColorSequence.new({
+	ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 95, 162)),
+	ColorSequenceKeypoint.new(0.25, Color3.fromRGB(162, 110, 255)),
+	ColorSequenceKeypoint.new(0.50, Color3.fromRGB(75, 210, 255)),
+	ColorSequenceKeypoint.new(0.75, Color3.fromRGB(115, 255, 185)),
+	ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 95, 162)),
+})
+
+-- 1. Prismatic GUI
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "PrismaticUGCSniper"
+screenGui.ResetOnSpawn = false
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.DisplayOrder = 999999
+screenGui.Parent = guiParent
+
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 290, 0, 212)
+frame.Position = UDim2.new(0, 16, 0, 16)
+frame.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+frame.BackgroundTransparency = 0.12
+frame.BorderSizePixel = 0
+frame.Active = true
+frame.Draggable = true
+frame.ZIndex = 1
+frame.Parent = screenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 10)
+corner.Parent = frame
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(255, 255, 255)
+stroke.Thickness = 2
+stroke.Parent = frame
+
+local strokeGradient = Instance.new("UIGradient")
+strokeGradient.Color = prismaticColors
+strokeGradient.Parent = stroke
+
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -76, 0, 22)
+titleLabel.Position = UDim2.new(0, 10, 0, 8)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 14
+titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.ZIndex = 2
+titleLabel.Text = "* Prismatic UGC Timer"
+titleLabel.Parent = frame
+
+local titleGradient = Instance.new("UIGradient")
+titleGradient.Color = prismaticColors
+titleGradient.Parent = titleLabel
+
+local function createInputRow(yPos, placeholder)
+	local box = Instance.new("TextBox")
+	box.Size = UDim2.new(1, -20, 0, 28)
+	box.Position = UDim2.new(0, 10, 0, yPos)
+	box.BackgroundColor3 = Color3.fromRGB(26, 30, 40)
+	box.TextColor3 = Color3.fromRGB(240, 244, 255)
+	box.PlaceholderText = placeholder
+	box.PlaceholderColor3 = Color3.fromRGB(130, 140, 165)
+	box.Text = ""
+	box.ClearTextOnFocus = false
+	box.Font = Enum.Font.GothamSemibold
+	box.TextSize = 12
+	box.TextXAlignment = Enum.TextXAlignment.Left
+	box.ZIndex = 5
+	box.Parent = frame
+
+	local boxCorner = Instance.new("UICorner")
+	boxCorner.CornerRadius = UDim.new(0, 6)
+	boxCorner.Parent = box
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 8)
+	pad.Parent = box
+
+	local boxStroke = Instance.new("UIStroke")
+	boxStroke.Color = Color3.fromRGB(65, 75, 105)
+	boxStroke.Thickness = 1
+	boxStroke.Parent = box
+
+	return box
+end
+
+local function createButton(size, pos, bgColor, textColor, text)
+	local btn = Instance.new("TextButton")
+	btn.Size = size
+	btn.Position = pos
+	btn.BackgroundColor3 = bgColor
+	btn.Font = Enum.Font.GothamBold
+	btn.TextSize = 12
+	btn.TextColor3 = textColor
+	btn.Text = text
+	btn.AutoButtonColor = true
+	btn.Active = true
+	btn.ZIndex = 10
+	btn.Parent = frame
+
+	local btnCorner = Instance.new("UICorner")
+	btnCorner.CornerRadius = UDim.new(0, 6)
+	btnCorner.Parent = btn
+
+	return btn
+end
+
+local codeBox = createInputRow(36, "Код...")
+local timeBox = createInputRow(70, "07:24:00 / 18.12 07:24:00 / unix")
+
+local applyBtn = createButton(
+	UDim2.new(0, 160, 0, 28),
+	UDim2.new(0, 10, 0, 106),
+	Color3.fromRGB(32, 42, 62),
+	Color3.fromRGB(140, 245, 185),
+	"Применить / Взвод"
+)
+
+local testBtn = createButton(
+	UDim2.new(0, 102, 0, 28),
+	UDim2.new(1, -112, 0, 106),
+	Color3.fromRGB(46, 32, 62),
+	Color3.fromRGB(215, 180, 255),
+	"Тест сейчас"
+)
+
+local closeBtn = createButton(
+	UDim2.new(0, 56, 0, 20),
+	UDim2.new(1, -66, 0, 9),
+	Color3.fromRGB(48, 26, 34),
+	Color3.fromRGB(255, 115, 145),
+	"X"
+)
+
+local countdownLabel = Instance.new("TextLabel")
+countdownLabel.Size = UDim2.new(1, -20, 0, 20)
+countdownLabel.Position = UDim2.new(0, 10, 0, 142)
+countdownLabel.BackgroundTransparency = 1
+countdownLabel.Font = Enum.Font.GothamSemibold
+countdownLabel.TextSize = 12
+countdownLabel.TextColor3 = Color3.fromRGB(140, 245, 185)
+countdownLabel.TextXAlignment = Enum.TextXAlignment.Left
+countdownLabel.ZIndex = 2
+countdownLabel.Text = "До активации: --:--:--"
+countdownLabel.Parent = frame
+
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -20, 0, 20)
+statusLabel.Position = UDim2.new(0, 10, 0, 164)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Font = Enum.Font.GothamSemibold
+statusLabel.TextSize = 12
+statusLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.ZIndex = 2
+statusLabel.Text = "Статус: ожидание"
+statusLabel.Parent = frame
+
+-- Состояние снайпера
+local activeCode = ""
+local targetUnix = 0
+local armed = false
+local triggered = false
+local runGeneration = 0
+
+local function formatHMS(sec)
+	sec = math.max(0, math.floor(sec))
+	local h = math.floor(sec / 3600)
+	local m = math.floor((sec % 3600) / 60)
+	local s = sec % 60
+	return string.format("%02d:%02d:%02d", h, m, s)
+end
+
+-- Парсинг обычного времени, даты+времени или Unix timestamp
+local function parseTargetTime(raw)
+	local str = tostring(raw or ""):match("^%s*(.-)%s*$")
+	if not str or str == "" then
+		return nil
+	end
+
+	-- 1. Чистый Unix timestamp
+	local num = tonumber(str)
+	if num then
+		return math.floor(num)
+	end
+
+	local nowSec = os.time()
+	local nowDate = os.date("*t", nowSec)
+
+	-- 2. Формат DD.MM.YYYY HH:MM(:SS) или DD.MM.YYYY HH:MM
+	local d, mo, y, h, mi, s = str:match("^(%d%d?)%.(%d%d?)%.(%d%d%d%d)%s+(%d%d?):(%d%d?):?(%d*)$")
+	if d and y then
+		return os.time({
+			year = tonumber(y),
+			month = tonumber(mo),
+			day = tonumber(d),
+			hour = tonumber(h),
+			min = tonumber(mi),
+			sec = tonumber(s ~= "" and s or 0),
+		})
+	end
+
+	-- 3. Формат DD.MM HH:MM(:SS)
+	d, mo, h, mi, s = str:match("^(%d%d?)%.(%d%d?)%s+(%d%d?):(%d%d?):?(%d*)$")
+	if d then
+		return os.time({
+			year = nowDate.year,
+			month = tonumber(mo),
+			day = tonumber(d),
+			hour = tonumber(h),
+			min = tonumber(mi),
+			sec = tonumber(s ~= "" and s or 0),
+		})
+	end
+
+	-- 4. Формат HH:MM:SS или HH:MM (ближайшее такое время: сегодня или завтра)
+	h, mi, s = str:match("^(%d%d?):(%d%d?):?(%d*)$")
+	if h then
+		local candidate = os.time({
+			year = nowDate.year,
+			month = nowDate.month,
+			day = nowDate.day,
+			hour = tonumber(h),
+			min = tonumber(mi),
+			sec = tonumber(s ~= "" and s or 0),
+		})
+		if candidate <= nowSec then
+			candidate += 86400
+		end
+		return candidate
+	end
+
+	return nil
+end
+
+local function invokeCode(codeToSend)
+	local targetRemote = claimFunc
+	if not targetRemote then
+		local folder = ReplicatedStorage:FindFirstChild("UGCCodesRemotes")
+		targetRemote = folder and folder:FindFirstChild("Claim")
+		claimFunc = targetRemote
+	end
+
+	if not targetRemote then
+		statusLabel.TextColor3 = Color3.fromRGB(255, 110, 130)
+		statusLabel.Text = "Статус: Claim не найден"
+		return false
+	end
+
+	local ok, result = pcall(function()
+		return targetRemote:InvokeServer(codeToSend)
+	end)
+
+	if ok then
+		statusLabel.TextColor3 = Color3.fromRGB(140, 245, 185)
+		statusLabel.Text = "Статус: " .. codeToSend .. " -> " .. tostring(result)
+	else
+		statusLabel.TextColor3 = Color3.fromRGB(255, 140, 100)
+		statusLabel.Text = "Статус: ошибка вызова"
+	end
+	return ok
+end
+
+local function armTimer()
+	pcall(function() codeBox:ReleaseFocus() end)
+	pcall(function() timeBox:ReleaseFocus() end)
+
+	local cleanedCode = tostring(codeBox.Text or ""):match("^%s*(.-)%s*$")
+	local parsedUnix = parseTargetTime(timeBox.Text)
+
+	if not cleanedCode or cleanedCode == "" then
+		statusLabel.TextColor3 = Color3.fromRGB(255, 120, 140)
+		statusLabel.Text = "Статус: укажи код"
+		return
+	end
+
+	if not parsedUnix then
+		statusLabel.TextColor3 = Color3.fromRGB(255, 120, 140)
+		statusLabel.Text = "Статус: неверное время"
+		return
+	end
+
+	activeCode = cleanedCode
+	targetUnix = parsedUnix
+	armed = true
+	triggered = false
+	runGeneration += 1
+
+	local formattedTarget = os.date("%d.%m %H:%M:%S", targetUnix)
+	statusLabel.TextColor3 = Color3.fromRGB(130, 215, 255)
+	statusLabel.Text = string.format("Взведено: %s -> %s", activeCode, formattedTarget)
+end
+
+local function triggerTestNow()
+	pcall(function() codeBox:ReleaseFocus() end)
+	local testCode = tostring(codeBox.Text or ""):match("^%s*(.-)%s*$")
+	if testCode == "" then testCode = activeCode end
+
+	if not testCode or testCode == "" then
+		statusLabel.TextColor3 = Color3.fromRGB(255, 120, 140)
+		statusLabel.Text = "Статус: введи код для теста"
+		return
+	end
+
+	statusLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
+	statusLabel.Text = "Статус: тест " .. testCode .. "..."
+	invokeCode(testCode)
+end
+
+local function closeGui()
+	runGeneration += 1
+	armed = false
+	screenGui:Destroy()
+end
+
+local function bindAction(button, callback)
+	local lastFire = 0
+	local function handler()
+		local t = os.clock()
+		if t - lastFire < 0.15 then return end
+		lastFire = t
+		callback()
+	end
+	button.MouseButton1Click:Connect(handler)
+	button.Activated:Connect(handler)
+end
+
+bindAction(applyBtn, armTimer)
+bindAction(testBtn, triggerTestNow)
+bindAction(closeBtn, closeGui)
+
+-- Основной цикл на RenderStepped
+local accum = 0
+local firingSequence = false
+
+local mainConn
+mainConn = RunService.RenderStepped:Connect(function(dt)
+	if not screenGui.Parent then
+		if mainConn then mainConn:Disconnect() end
+		return
+	end
+
+	strokeGradient.Rotation = (strokeGradient.Rotation + 45 * dt) % 360
+	titleGradient.Rotation = (titleGradient.Rotation + 45 * dt) % 360
+
+	accum += dt
+	if accum < 0.05 then return end
+	accum = 0
+
+	if not armed then
+		countdownLabel.Text = "До активации: ожидание взвода"
+		return
+	end
+
+	local now = os.time()
+	local diff = targetUnix - now
+	countdownLabel.Text = "До активации: " .. formatHMS(diff)
+
+	if not triggered and not firingSequence and diff <= 0 then
+		triggered = true
+		firingSequence = true
+		countdownLabel.Text = "До активации: 00:00:00"
+		statusLabel.TextColor3 = Color3.fromRGB(255, 220, 120)
+		statusLabel.Text = "Статус: жму " .. activeCode .. "..."
+
+		local codeSnapshot = activeCode
+		local genSnapshot = runGeneration
+
+		task.spawn(function()
+			for i = 1, SPAM_AFTER_TRIGGER do
+				if genSnapshot ~= runGeneration or not screenGui.Parent then break end
+				invokeCode(codeSnapshot)
+				if i < SPAM_AFTER_TRIGGER then
+					task.wait(SPAM_INTERVAL)
+				end
+			end
+			firingSequence = false
+		end)
+	end
+end)
