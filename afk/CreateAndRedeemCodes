@@ -8,8 +8,8 @@ local CoreGui = game:GetService("CoreGui")
 local LocalPlayer = Players.LocalPlayer
 
 local SPAM_AFTER_TRIGGER = 3
-local TIME_OFFSET_SEC = -2 * 3600
 local SPAM_INTERVAL = 0.25
+local TIME_OFFSET_SEC = -2 * 3600 -- убирает сдвиг +2ч
 
 local remotesFolder = ReplicatedStorage:FindFirstChild("UGCCodesRemotes") or ReplicatedStorage:WaitForChild("UGCCodesRemotes", 10)
 local claimFunc = remotesFolder and (remotesFolder:FindFirstChild("Claim") or remotesFolder:WaitForChild("Claim", 10))
@@ -68,7 +68,7 @@ titleLabel.TextSize = 14
 titleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 titleLabel.ZIndex = 2
-titleLabel.Text = "* Prismatic UGC Timer"
+titleLabel.Text = "Prismatic UGC Timer"
 titleLabel.Parent = frame
 
 local titleGradient = Instance.new("UIGradient")
@@ -211,7 +211,7 @@ local function parseTargetTime(raw)
 	local nowSec = os.time()
 	local nowDate = os.date("*t", nowSec)
 
-	-- 2. Формат DD.MM.YYYY HH:MM(:SS) или DD.MM.YYYY HH:MM
+	-- 2. Формат DD.MM.YYYY HH:MM(:SS)
 	local d, mo, y, h, mi, s = str:match("^(%d%d?)%.(%d%d?)%.(%d%d%d%d)%s+(%d%d?):(%d%d?):?(%d*)$")
 	if d and y then
 		return os.time({
@@ -221,7 +221,7 @@ local function parseTargetTime(raw)
 			hour = tonumber(h),
 			min = tonumber(mi),
 			sec = tonumber(s ~= "" and s or 0),
-		})
+		}) + TIME_OFFSET_SEC
 	end
 
 	-- 3. Формат DD.MM HH:MM(:SS)
@@ -234,10 +234,10 @@ local function parseTargetTime(raw)
 			hour = tonumber(h),
 			min = tonumber(mi),
 			sec = tonumber(s ~= "" and s or 0),
-		})
+		}) + TIME_OFFSET_SEC
 	end
 
-	-- 4. Формат HH:MM:SS или HH:MM (ближайшее такое время: сегодня или завтра)
+	-- 4. Формат HH:MM:SS или HH:MM
 	h, mi, s = str:match("^(%d%d?):(%d%d?):?(%d*)$")
 	if h then
 		local candidate = os.time({
@@ -247,7 +247,7 @@ local function parseTargetTime(raw)
 			hour = tonumber(h),
 			min = tonumber(mi),
 			sec = tonumber(s ~= "" and s or 0),
-		})
+		}) + TIME_OFFSET_SEC
 		if candidate <= nowSec then
 			candidate += 86400
 		end
@@ -310,7 +310,7 @@ local function armTimer()
 	triggered = false
 	runGeneration += 1
 
-	local formattedTarget = os.date("%d.%m %H:%M:%S", targetUnix)
+	local formattedTarget = os.date("%d.%m %H:%M:%S", targetUnix - TIME_OFFSET_SEC)
 	statusLabel.TextColor3 = Color3.fromRGB(130, 215, 255)
 	statusLabel.Text = string.format("Взведено: %s -> %s", activeCode, formattedTarget)
 end
