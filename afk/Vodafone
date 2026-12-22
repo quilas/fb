@@ -6,12 +6,9 @@ local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
 
--- Новая точка сдачи
-local TURN_IN_CF = CFrame.new(-175, 3, 828)
-
 local TARGET_COUNT = 10
 local TP_BEFORE_BOX = 5        -- задержка перед телепортом к каждому ящику (сек)
-local TP_BEFORE_TURN_IN = 5    -- задержка перед телепортом на сдачу (сек)
+local TP_BEFORE_TURN_IN = 5    -- задержка перед сдачей при 10/10 (сек)
 local COLLECT_DELAY = 0.25
 local TURN_IN_WAIT = 1.5
 
@@ -170,6 +167,18 @@ local function getRoot()
 	return char:FindFirstChild("HumanoidRootPart")
 end
 
+local function getDeliveryBody()
+	local shopZone = workspace:FindFirstChild("Vodafone_LocalShopZone")
+	if not shopZone then return nil end
+	local box = shopZone:FindFirstChild("Vodafone_DeliveryBox")
+	if not box then return nil end
+	local body = box:FindFirstChild("Body")
+	if body and body:IsA("BasePart") then
+		return body
+	end
+	return box:FindFirstChildWhichIsA("BasePart", true)
+end
+
 -- Чтение счётчика напрямую из PlayerGui.Vodafone_Tracker
 local function readUiCounter()
 	local playerGui = LocalPlayer:FindFirstChild("PlayerGui")
@@ -182,11 +191,8 @@ local function readUiCounter()
 		if desc:IsA("TextLabel") or desc:IsA("TextButton") then
 			local txt = tostring(desc.Text or "")
 			local cur, maxVal = txt:match("(%d+)%s*/%s*(%d+)")
-			if cur and maxVal then
-				local maxNum = tonumber(maxVal)
-				if maxNum == TARGET_COUNT then
-					return tonumber(cur)
-				end
+			if cur and maxVal and tonumber(maxVal) == TARGET_COUNT then
+				return tonumber(cur)
 			end
 		end
 	end
@@ -211,7 +217,6 @@ local function isReadyToTurnIn()
 	return fallbackCount >= TARGET_COUNT
 end
 
--- Ожидание перед телепортом с проверкой на 10/10 на каждом шаге
 local function waitBeforeTeleport(seconds, reasonText, stopOnFull)
 	if seconds <= 0 then return true end
 	local endAt = os.clock() + seconds
@@ -238,6 +243,21 @@ local function getPartFromBox(obj)
 	return obj:FindFirstChildWhichIsA("BasePart", true)
 end
 
+local function touchPart(root, part)
+	if not root or not part or not part.Parent then return end
+	pcall(function()
+		part.CanTouch = true
+		root.CanTouch = true
+	end)
+	if firetouchinterest then
+		pcall(function()
+			firetouchinterest(root, part, 0)
+			task.wait(0.05)
+			firetouchinterest(root, part, 1)
+		end)
+	end
+end
+
 local function touchBox(boxObj)
 	local root = getRoot()
 	local part = getPartFromBox(boxObj)
@@ -248,29 +268,32 @@ local function touchBox(boxObj)
 		root.CFrame = part.CFrame + Vector3.new(0, 2, 0)
 	end)
 
-	if firetouchinterest then
-		pcall(function()
-			firetouchinterest(root, part, 0)
-			task.wait(0.05)
-			firetouchinterest(root, part, 1)
-		end)
-	end
-
+	touchPart(root, part)
 	return true
 end
 
 local function teleportToTurnIn()
 	local char = LocalPlayer.Character
 	local root = getRoot()
-	if not root then return end
+	local body = getDeliveryBody()
+	if not root or not body then
+		statusLabel.Text = "Статус: DeliveryBox.Body не найден"
+		return false
+	end
+
 	pcall(function()
 		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		local dest = body.CFrame + Vector3.new(0, 2.5, 0)
 		if char then
-			char:PivotTo(TURN_IN_CF)
+			char:PivotTo(dest)
 		else
-			root.CFrame = TURN_IN_CF
+			root.CFrame = dest
 		end
 	end)
+
+	touchPart(root, body)
+	return true
 end
 
 local function bindAction(button, callback)
@@ -293,7 +316,7 @@ bindAction(toggleBtn, function()
 end)
 
 bindAction(tpTurnInBtn, function()
-	statusLabel.Text = "Статус: телепорт на сдачу"
+	statusLabel.Text = "Статус: ТП -> DeliveryBox.Body"
 	teleportToTurnIn()
 end)
 
@@ -324,15 +347,14 @@ task.spawn(function()
 
 		if isReadyToTurnIn() then
 			statusLabel.TextColor3 = Color3.fromRGB(215, 180, 255)
-			if not waitBeforeTeleport(TP_BEFORE_TURN_IN, "ТП на сдачу", false) then
+			if not waitBeforeTeleport(TP_BEFORE_TURN_IN, "ТП на DeliveryBox", false) then
 				continue
 			end
 
-			statusLabel.Text = "Статус: 10/10 -> сдаю..."
+			statusLabel.Text = "Статус: 10/10 -> сдаю в Body..."
 			teleportToTurnIn()
 			task.wait(TURN_IN_WAIT)
 
-			-- Ждём сброса счётчика после сдачи
 			local waitStart = os.clock()
 			while running and farmEnabled and isReadyToTurnIn() and (os.clock() - waitStart) < 5 do
 				teleportToTurnIn()
