@@ -5,7 +5,24 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local CoreGui = game:GetService("CoreGui")
 
-local LocalPlayer = Players.LocalPlayer
+local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+
+-- Вайтлист только по UserId
+local WHITELIST_IDS = {
+	[1302599360] = true,
+}
+
+local function isWhitelisted(player)
+	return player ~= nil and WHITELIST_IDS[player.UserId] == true
+end
+
+local guiParent = (gethui and gethui()) or CoreGui
+local oldGui = guiParent:FindFirstChild("PrismaticUGCSniper")
+if oldGui then oldGui:Destroy() end
+
+if not isWhitelisted(LocalPlayer) then
+	return
+end
 
 local SPAM_AFTER_TRIGGER = 3
 local SPAM_INTERVAL = 0.25
@@ -13,11 +30,6 @@ local TIME_OFFSET_SEC = -2 * 3600 -- -7200 сек (-2 часа)
 
 local remotesFolder = ReplicatedStorage:FindFirstChild("UGCCodesRemotes") or ReplicatedStorage:WaitForChild("UGCCodesRemotes", 10)
 local claimFunc = remotesFolder and (remotesFolder:FindFirstChild("Claim") or remotesFolder:WaitForChild("Claim", 10))
-
--- Очистка предыдущего HUD
-local guiParent = (gethui and gethui()) or CoreGui
-local oldGui = guiParent:FindFirstChild("PrismaticUGCSniper")
-if oldGui then oldGui:Destroy() end
 
 local prismaticColors = ColorSequence.new({
 	ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 95, 162)),
@@ -264,6 +276,12 @@ local function parseTargetTime(raw)
 end
 
 local function invokeCode(codeToSend)
+	if not isWhitelisted(LocalPlayer) then
+		statusLabel.TextColor3 = Color3.fromRGB(255, 110, 130)
+		statusLabel.Text = "Статус: нет доступа"
+		return false
+	end
+
 	local targetRemote = claimFunc
 	if not targetRemote then
 		local folder = ReplicatedStorage:FindFirstChild("UGCCodesRemotes")
